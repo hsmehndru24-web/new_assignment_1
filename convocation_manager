@@ -1,0 +1,173 @@
+from abc import ABC, abstractmethod
+try:
+    from google.colab import files as colab_files
+except:
+    colab_files = None
+
+class Student:
+    def __init__(self, student_id, name, department, cgpa, credits_completed):
+        self.student_id = student_id
+        self.name = name
+        self.department = department
+        self.cgpa = float(cgpa)
+        self.credits_completed = credits_completed
+    def __str__(self):
+        return f"Name: {self.name} | Dept: {self.department} | CGPA: {self.cgpa:.2f} | Credits: {self.credits_completed}"
+    def __gt__(self, other):
+        if not isinstance(other, Student):
+            return NotImplemented
+        return self.cgpa > other.cgpa
+    def __add__(self, other):
+        if not isinstance(other, Student):
+            raise TypeError("can only add Student")
+        total_credits = self.credits_completed + other.credits_completed
+        if total_credits == 0:
+            avg = (self.cgpa + other.cgpa) / 2
+        else:
+            avg = (self.cgpa * self.credits_completed + other.cgpa * other.credits_completed) / total_credits
+        return Student(-1, f"{self.name}&{other.name}", f"{self.department}/{other.department}", round(avg,2), total_credits)
+    def __eq__(self, other):
+        if not isinstance(other, Student):
+            return NotImplemented
+        return abs(self.cgpa - other.cgpa) < 1e-9 and self.department == other.department
+
+class Medal(ABC):
+    def __init__(self, medal_type, criteria, reward_amount=0):
+        self.medal_type = medal_type
+        self.criteria = criteria
+        self.reward_amount = reward_amount
+    @abstractmethod
+    def declare_medal(self, student):
+        pass
+
+class GoldMedal(Medal):
+    def declare_medal(self, student):
+        return f"Gold Medal awarded to {student.name} for securing highest CGPA in {student.department}."
+
+class SilverMedal(Medal):
+    def declare_medal(self, student):
+        return f"Silver Medal awarded to {student.name} for achieving CGPA above 9.0."
+
+class SpecialAward(Medal):
+    def declare_medal(self, student):
+        return f"Special Convocation Award to {student.name} for exceptional contributions to campus activities."
+
+class Department:
+    def __init__(self, dept_name):
+        if not isinstance(dept_name, str) or not dept_name:
+            raise ValueError("invalid dept_name")
+        self.dept_name = dept_name
+        self.students = []
+    def add_student(self, student_obj):
+        if not isinstance(student_obj, Student):
+            raise TypeError("add_student expects Student")
+        self.students.append(student_obj)
+    def __add__(self, other):
+        if not isinstance(other, Department):
+            raise TypeError("can only add Department")
+        new = Department(f"{self.dept_name}+{other.dept_name}")
+        new.students = self.students + other.students
+        return new
+    def __len__(self):
+        return len(self.students)
+    def __getitem__(self, idx):
+        return self.students[idx]
+    def display_topper(self):
+        if not self.students:
+            return None
+        return max(self.students, key=lambda s: s.cgpa)
+
+class ConvocationManager:
+    def __init__(self):
+        self.departments = []
+    def register_department(self, dept):
+        if not isinstance(dept, Department):
+            raise TypeError("register_department expects Department")
+        self.departments.append(dept)
+    def display_all_students(self):
+        print("All students:")
+        for d in self.departments:
+            print(d.dept_name, "(", len(d), "students )")
+            for s in d.students:
+                print(" ", s)
+    def announce_medals(self):
+        winners = []
+        for d in self.departments:
+            topper = d.display_topper()
+            if topper:
+                winners.append((GoldMedal("Gold","Topper"), topper))
+        for d in self.departments:
+            for s in d.students:
+                if s.cgpa > 9.0:
+                    winners.append((SilverMedal("Silver","CGPA>9"), s))
+        all_students = [s for d in self.departments for s in d.students]
+        if all_students:
+            credits_sorted = sorted(all_students, key=lambda x: x.credits_completed, reverse=True)
+            top_credit = credits_sorted[0].credits_completed
+            for s in all_students:
+                if s.credits_completed >= top_credit:
+                    winners.append((SpecialAward("Special","HighCredits"), s))
+        unique = []
+        seen = set()
+        for medal, stud in winners:
+            key = (medal.medal_type, stud.student_id, stud.name)
+            if key not in seen:
+                seen.add(key)
+                unique.append((medal, stud))
+        for m, s in unique:
+            print(m.declare_medal(s))
+        return unique
+    def generate_certificate(self, medal, student):
+        text = f"THAPAR INSTITUTE\nAward: {medal.medal_type}\nName: {student.name}\nDept: {student.department}\nCGPA: {student.cgpa:.2f}\nCredits: {student.credits_completed}\n{medal.declare_medal(student)}\n"
+        filename = f"{student.name}_{medal.medal_type}.txt"
+        with open(filename, "w") as f:
+            f.write(text)
+        if colab_files:
+            try:
+                colab_files.download(filename)
+            except:
+                pass
+        print("Certificate saved:", filename)
+        return filename
+
+random.seed(1)
+def rand_cgpa():
+    return round(random.uniform(6.0, 10.0), 2)
+def rand_credits():
+    return random.randint(80, 160)
+
+cse = Department("CSE")
+ece = Department("ECE")
+mech = Department("MECH")
+
+for i in range(5):
+    cse.add_student(Student(100+i, f"CSE_Stud_{i+1}", "CSE", rand_cgpa(), rand_credits()))
+    ece.add_student(Student(200+i, f"ECE_Stud_{i+1}", "ECE", rand_cgpa(), rand_credits()))
+    mech.add_student(Student(300+i, f"MECH_Stud_{i+1}", "MECH", rand_cgpa(), rand_credits()))
+
+manager = ConvocationManager()
+manager.register_department(cse)
+manager.register_department(ece)
+manager.register_department(mech)
+
+manager.display_all_students()
+
+s1 = cse[0]
+s2 = cse[1]
+print("s1 > s2 ?", s1 > s2)
+print("s1 == s2 ?", s1 == s2)
+s3 = s1 + s2
+print("Combined student:", s3)
+
+merged = cse + ece
+print("Merged dept:", merged.dept_name, "Total:", len(merged))
+for s in merged.students:
+    print(" ", s)
+
+medals = [GoldMedal("Gold","Topper"), SilverMedal("Silver","CGPA>9"), SpecialAward("Special","Activities")]
+for m in medals:
+    print(m.declare_medal(cse.display_topper()))
+
+winners = manager.announce_medals()
+for m, s in winners:
+    manager.generate_certificate(m, s)
